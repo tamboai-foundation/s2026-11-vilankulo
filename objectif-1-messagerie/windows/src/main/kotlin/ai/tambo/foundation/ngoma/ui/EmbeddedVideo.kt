@@ -44,6 +44,8 @@ internal fun EmbeddedVideo(path: String, modifier: Modifier = Modifier) {
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     factory = {
                         val container = JPanel(BorderLayout())
+                        javax.swing.SwingUtilities.invokeLater {
+                        if (!closed.get()) {
                         try {
                             val panel = JFXPanel()
                             container.add(panel, BorderLayout.CENTER)
@@ -73,6 +75,10 @@ internal fun EmbeddedVideo(path: String, modifier: Modifier = Modifier) {
                                 }
                             }
                         } catch (e: Exception) { report(e.message ?: "Lecteur indisponible.") }
+                        }
+                        container.revalidate()
+                        container.repaint()
+                        }
                         container
                     }
                 )
