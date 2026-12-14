@@ -32,7 +32,7 @@ private enum class Tab(val label: String, val icon: String) {
 fun NGomaShell(account: AccountBridge, messaging: MessagingBridge, video: VideoBridge, onLogout: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.Messages) }
     // Demande d'ouverture d'une conversation avec une personne (bouton « Écrire un message » de l'écran Personnes)
-    var openChatWith by remember { mutableStateOf<String?>(null) }
+    var openChatWith by remember { mutableStateOf<Int?>(null) }
 
     Row(Modifier.fillMaxSize().background(NColors.Bg)) {
         Column(

@@ -62,6 +62,7 @@ fun AuthScreen(account: AccountBridge, onDone: () -> Unit) {
     var id by remember { mutableStateOf("") }
     var pwd by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
 
     Box(Modifier.fillMaxSize().background(NColors.Bg), contentAlignment = Alignment.Center) {
         Card(Modifier.width(400.dp), shape = RoundedCornerShape(20.dp), elevation = 4.dp) {
@@ -83,16 +84,24 @@ fun AuthScreen(account: AccountBridge, onDone: () -> Unit) {
                     onClick = {
                         busy = true
                         scope.launch {
-                            if (register) account.register(name, id, pwd) else account.login(id, pwd)
-                            busy = false
-                            onDone()
+                            authError = null
+                            try {
+                                if (register) account.register(name, id, pwd) else account.login(id, pwd)
+                                onDone()
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                authError = e.message ?: "Une erreur est survenue."
+                            } finally {
+                                busy = false
+                            }
                         }
                     },
-                ) { Text(if (register) "S'inscrire" else "Se connecter") }
-                TextButton(onClick = { register = !register }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                ) { Text(if (busy) "Veuillez patienter..." else if (register) "S'inscrire" else "Se connecter") }
+                TextButton(enabled = !busy, onClick = { register = !register; authError = null }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text(if (register) "J'ai déjà un compte" else "Créer un compte")
                 }
-                Text("Mode démo : tout identifiant est accepté.", color = NColors.Grey, fontSize = 12.sp)
+                authError?.let { Text(it, color = MaterialTheme.colors.error, fontSize = 13.sp) }
             }
         }
     }
@@ -103,11 +112,12 @@ private enum class Filter(val label: String) { All("Toutes"), Unread("Non lues")
 @Composable
 fun HomeScreen(
     account: AccountBridge, messaging: MessagingBridge, onLogout: () -> Unit,
-    openChatWith: String? = null, onChatOpened: () -> Unit = {},
+    openChatWith: Int? = null, onChatOpened: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val user by account.user.collectAsState()
     val convs by messaging.conversations.collectAsState()
+    val users by account.users.collectAsState()
     var selected by remember { mutableStateOf<Long?>(null) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(Filter.All) }
@@ -116,7 +126,7 @@ fun HomeScreen(
     // « Écrire un message » depuis l'écran Personnes : ouvre la conversation de cette personne (la crée si besoin).
     LaunchedEffect(openChatWith) {
         if (openChatWith != null) {
-            selected = convs.firstOrNull { it.title == openChatWith }?.id ?: messaging.createConversation(openChatWith)
+            selected = messaging.createDirectConversation(openChatWith).takeIf { it > 0 }
             onChatOpened()
         }
     }
@@ -179,23 +189,26 @@ fun HomeScreen(
                     Text("Sélectionnez une conversation", color = NColors.Secondary)
                 }
             } else {
-                ConversationScreen(conv, messaging)
+                ConversationScreen(conv, messaging, user?.id)
             }
         }
     }
 
     if (newDialog) {
-        var title by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { newDialog = false },
             title = { Text("Nouvelle conversation") },
-            text = { OutlinedTextField(title, { title = it }, label = { Text("Nom") }, singleLine = true) },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (title.isNotBlank()) selected = messaging.createConversation(title.trim())
-                    newDialog = false
-                }) { Text("Créer") }
+            text = {
+                LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                    items(users.filter { it.id != user?.id }, key = { it.id }) { person ->
+                        TextButton(onClick = {
+                            selected = messaging.createDirectConversation(person.id).takeIf { it > 0 }
+                            newDialog = false
+                        }) { Text(person.name) }
+                    }
+                }
             },
+            confirmButton = {},
             dismissButton = { TextButton(onClick = { newDialog = false }) { Text("Annuler") } },
         )
     }
@@ -215,7 +228,9 @@ internal fun hour(t: Long): String = SimpleDateFormat("HH:mm").format(Date(t))
 
 @Composable
 private fun ConversationRow(c: Conversation, messaging: MessagingBridge, selected: Boolean, onClick: () -> Unit) {
-    val last = messaging.lastMessage(c.id)
+    val messageFlow = remember(messaging, c.id) { messaging.messages(c.id) }
+    val messages by messageFlow.collectAsState()
+    val last = messages.lastOrNull()
     Row(
         Modifier.fillMaxWidth()
             .background(if (selected) NColors.Brand50 else Color.Transparent)
@@ -235,7 +250,7 @@ private fun ConversationRow(c: Conversation, messaging: MessagingBridge, selecte
                 if (last != null) Text(hour(last.time), color = NColors.Grey, fontSize = 12.sp)
             }
             Text(
-                last?.text ?: "Aucun message",
+                if (last?.deleted == true) "Message supprimé" else last?.text ?: "Aucun message",
                 color = NColors.Secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -251,8 +266,9 @@ private fun ConversationRow(c: Conversation, messaging: MessagingBridge, selecte
 }
 
 @Composable
-fun ConversationScreen(conv: Conversation, messaging: MessagingBridge) {
-    val messages by messaging.messages(conv.id).collectAsState()
+fun ConversationScreen(conv: Conversation, messaging: MessagingBridge, currentUserId: Int?) {
+    val messageFlow = remember(messaging, conv.id) { messaging.messages(conv.id) }
+    val messages by messageFlow.collectAsState()
     var input by remember(conv.id) { mutableStateOf("") }
     var replyTo by remember(conv.id) { mutableStateOf<Message?>(null) }
     var editing by remember(conv.id) { mutableStateOf<Message?>(null) }
@@ -304,7 +320,7 @@ fun ConversationScreen(conv: Conversation, messaging: MessagingBridge) {
             contentPadding = PaddingValues(vertical = 12.dp),
         ) {
             items(messages, key = { it.id }) { m ->
-                val mine = m.authorId == 1
+                val mine = m.authorId == currentUserId
                 val quoted = m.replyToId?.let { rid -> messages.firstOrNull { it.id == rid } }
                 Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
                     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
