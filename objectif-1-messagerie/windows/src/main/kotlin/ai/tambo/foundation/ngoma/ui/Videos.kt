@@ -71,12 +71,14 @@ internal fun PostMiniature(post: Post, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VideosScreen(account: AccountBridge, video: VideoBridge) {
+    val currentUser by account.user.collectAsState()
+    val me = currentUser?.id
     val posts by video.posts.collectAsState()
     val users by account.users.collectAsState()
     var mineOnly by remember { mutableStateOf(false) }
     var commentsFor by remember { mutableStateOf<Long?>(null) }
     var publishing by remember { mutableStateOf(false) }
-    val shown = if (mineOnly) posts.filter { it.authorId == ME } else posts
+    val shown = if (mineOnly) posts.filter { it.authorId == me } else posts
     val listState = rememberLazyListState()
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -90,6 +92,8 @@ fun VideosScreen(account: AccountBridge, video: VideoBridge) {
                 items(shown, key = { it.id }) { post ->
                     PostPage(
                         post, users.firstOrNull { it.id == post.authorId }?.name ?: "Utilisateur", video,
+                        me = me,
+                        active = shown.getOrNull(listState.firstVisibleItemIndex)?.id == post.id && commentsFor == null && !publishing,
                         onComments = { commentsFor = post.id },
                         modifier = Modifier.fillParentMaxHeight().fillMaxWidth(),
                     )
@@ -119,20 +123,27 @@ fun VideosScreen(account: AccountBridge, video: VideoBridge) {
         }
     }
 
+    var publishError by remember { mutableStateOf<String?>(null) }
+    if (publishError != null) AlertDialog(onDismissRequest = { publishError = null }, title = { Text("Publication impossible") }, text = { Text(publishError.orEmpty()) }, confirmButton = { TextButton(onClick = { publishError = null }) { Text("OK") } })
     if (publishing) PublishDialog(onDismiss = { publishing = false }) { caption, path ->
-        video.publish(caption, path)
-        publishing = false
-        mineOnly = false
+        try {
+            video.publish(caption, path)
+            publishing = false
+            mineOnly = false
+        } catch (e: Exception) {
+            publishing = false
+            publishError = e.message ?: "Erreur de publication."
+        }
     }
 }
 
 @Composable
-private fun PostPage(post: Post, author: String, video: VideoBridge, onComments: () -> Unit, modifier: Modifier) {
-    val comments by video.comments(post.id).collectAsState()
+private fun PostPage(post: Post, author: String, video: VideoBridge, me: Int?, active: Boolean, onComments: () -> Unit, modifier: Modifier) {
+    val comments by remember(video, post.id) { video.comments(post.id) }.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     val (a, b) = gradientOf(post)
-    val liked = ME in post.likes
+    val liked = me != null && me in post.likes
 
     Box(modifier.background(Brush.linearGradient(listOf(a, b)))) {
         Column(Modifier.align(Alignment.Center).padding(horizontal = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -141,7 +152,11 @@ private fun PostPage(post: Post, author: String, video: VideoBridge, onComments:
                 if (image != null) {
                     Image(image, null, Modifier.heightIn(max = 480.dp), contentScale = ContentScale.Fit)
                 } else {
-                    Text("🎬 ${File(post.mediaPath).name}", color = Color.White, fontSize = 16.sp)
+                    if (active && !menu && !editing) {
+                        EmbeddedVideo(post.mediaPath, Modifier.fillMaxWidth().heightIn(max = 420.dp).height(420.dp))
+                    } else {
+                        Text("🎬 ${File(post.mediaPath).name}", color = Color.White, fontSize = 16.sp)
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -167,7 +182,7 @@ private fun PostPage(post: Post, author: String, video: VideoBridge, onComments:
                 Text("💬", fontSize = 30.sp)
                 Text("${comments.count { !it.deleted }}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
-            if (post.authorId == ME) {
+            if (post.authorId == me) {
                 Box {
                     Text("⋮", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { menu = true })
                     DropdownMenu(menu, { menu = false }) {
@@ -194,7 +209,9 @@ private fun PostPage(post: Post, author: String, video: VideoBridge, onComments:
 /** Commentaires et réponses d'une publication : ajouter, répondre, aimer, modifier et supprimer les siens. */
 @Composable
 private fun CommentsPanel(postId: Long, account: AccountBridge, video: VideoBridge, onClose: () -> Unit) {
-    val all by video.comments(postId).collectAsState()
+    val currentUser by account.user.collectAsState()
+    val me = currentUser?.id
+    val all by remember(video, postId) { video.comments(postId) }.collectAsState()
     val users by account.users.collectAsState()
     var text by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<PostComment?>(null) }
@@ -227,9 +244,9 @@ private fun CommentsPanel(postId: Long, account: AccountBridge, video: VideoBrid
                 } else {
                     Text(c.text, fontSize = 14.sp)
                     Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text((if (ME in c.likes) "❤️" else "🤍") + " ${c.likes.size}", fontSize = 12.sp, color = NColors.Secondary, modifier = Modifier.clickable { video.toggleCommentLike(c.id) })
+                        Text((if (me != null && me in c.likes) "❤️" else "🤍") + " ${c.likes.size}", fontSize = 12.sp, color = NColors.Secondary, modifier = Modifier.clickable { video.toggleCommentLike(c.id) })
                         Text("Répondre", fontSize = 12.sp, color = NColors.Secondary, modifier = Modifier.clickable { replyTo = c; editing = null })
-                        if (c.authorId == ME) {
+                        if (c.authorId == me) {
                             Text("Modifier", fontSize = 12.sp, color = NColors.Secondary, modifier = Modifier.clickable { editing = c; replyTo = null; text = c.text })
                             Text("Supprimer", fontSize = 12.sp, color = NColors.Negative, modifier = Modifier.clickable { video.removeComment(c.id) })
                         }

@@ -24,7 +24,13 @@ git checkout develop
 git pull
 git checkout -b objectif-1/<prénom>-<tâche>
 ```
-
+-Test Git : Yazid Soumanou
 ## Aide
 Posez vos questions à votre Team Lead, puis à la formation (contact@tamboai.co).
 - Test Git : Mame Diarra Sylla
+
+
+F1-05 test PR by Guimond
+
+
+Test Git : Guimond Pierre Louis
