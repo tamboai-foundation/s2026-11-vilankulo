@@ -24,7 +24,7 @@ class AccountBridgeTm : AccountBridge {
         id = _id_.toInt(),
         name = name_,
         bio = bio_,
-        joinedAt = joinedAt_.toLongOrNull() ?: 0L
+        joinedAt = joinedAt_
     )
 
     private fun hashPassword(
@@ -120,7 +120,7 @@ class AccountBridgeTm : AccountBridge {
                 identifier_ = normalized
                 passwordHash_ = encoded
                 bio_ = ""
-                joinedAt_ = System.currentTimeMillis().toString()
+                joinedAt_ = System.currentTimeMillis()
             }
 
             model.save()
