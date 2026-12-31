@@ -4,14 +4,16 @@ import ai.tambo.tmodeler.field.common.TextField
 import ai.tambo.tmodeler.model.TModel
 import ai.tambo.tmodeler.model.TMignore
 import ai.tambo.tmodeler.ms.Tms
+import ai.tambo.tmodeler.field.common.*
 
 class UserModel : TModel<UserModel>() {
 
     var name = TextField().default("")
-    var identifier = TextField().default("")
+    var identifier = TextField().default("").unique()
     var passwordHash = TextField().default("")
     var bio = TextField().default("")
-    var joinedAt = TextField().default("0")
+    var joinedAt = IntField().default(0)
+
 
     @TMignore var name_ by name
     @TMignore var identifier_ by identifier

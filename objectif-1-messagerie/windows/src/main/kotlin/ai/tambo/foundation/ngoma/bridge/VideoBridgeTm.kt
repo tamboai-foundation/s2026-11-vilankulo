@@ -149,7 +149,8 @@ class VideoBridgeTm(
 
                 val media = MediaModel().apply {
                     file_ = TFile.fromPath(destination.absolutePath)
-                    type_ = "video"
+                    type_ = if (source.extension.lowercase() in listOf("png", "jpg", "jpeg", "webp"))
+                        MediaType.IMAGE else MediaType.VIDEO
                     label_ = source.name
                 }
 
@@ -252,6 +253,7 @@ class VideoBridgeTm(
                 PostLikeModel().apply {
                     post_ = post
                     user_ = user
+                    pairKey_ = "${post.id}-${user.id}"
                 }.save()
             }
 
@@ -368,6 +370,7 @@ class VideoBridgeTm(
                 CommentLikeModel().apply {
                     comment_ = comment
                     user_ = user
+                    pairKey_ = "${comment.id}-${user.id}"
                 }.save()
             }
 
