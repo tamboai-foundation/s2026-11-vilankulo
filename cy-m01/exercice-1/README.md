@@ -1,4 +1,4 @@
-# CY-M01: F1-17_Exercice 1 : Protection d'un texte alphbétique
+# CY-M01_Exercice 1 : Protection d'un texte alphbétique
 ## La mémoire des lettres
 
 **Équipe : Vilankulo**
